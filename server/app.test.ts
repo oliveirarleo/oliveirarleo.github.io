@@ -1,15 +1,11 @@
-import { Effect, Scope } from "effect";
-import * as HttpServer from "effect/http/HttpServer";
-import * as HttpServerRequest from "effect/http/HttpServerRequest";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import * as NetAddress from "effect/net/NetAddress";
+import * as HttpRouter from "effect/http/HttpRouter";
 import { expect, it } from "vite-plus/test";
-import type { AppOptions, HttpApp } from "./app.ts";
+import type { AppOptions } from "./app.ts";
 import { createApp } from "./app.ts";
 import { createDatabase } from "./database.ts";
 import { WISH_LIMIT } from "./wishes/repository.ts";
 
-/** Runs the app through an in-memory `HttpServer`, so tests need no socket. */
+/** Runs the app through a Web handler, so tests need no socket. */
 function testApp(rateLimit = 20, options: Partial<AppOptions> = {}) {
   const { db, client } = createDatabase(":memory:");
   const app = createApp(db, {
@@ -17,36 +13,14 @@ function testApp(rateLimit = 20, options: Partial<AppOptions> = {}) {
     rateLimit,
     ...options,
   });
-  let handler: HttpApp | undefined;
-  const server = HttpServer.make({
-    serve: (effect) =>
-      Effect.sync(() => {
-        handler = effect as HttpApp;
-      }),
-    address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 0),
-  });
-  Effect.runSync(
-    HttpServer.serveEffect(app).pipe(
-      Effect.provideService(HttpServer.HttpServer, server),
-      Effect.provideService(Scope.Scope, Effect.runSync(Scope.make())),
-    ),
-  );
+  const handler = HttpRouter.toWebHandler(app, { disableLogger: true });
   return {
-    request: (path: string, init?: RequestInit): Promise<Response> => {
-      const request = new Request(`http://localhost${path}`, init);
-      if (!handler) return Promise.reject(new Error("server not installed"));
-      return Effect.runPromise(
-        handler.pipe(
-          Effect.provideService(
-            HttpServerRequest.HttpServerRequest,
-            HttpServerRequest.fromWeb(request),
-          ),
-          Effect.scoped,
-          Effect.map(HttpServerResponse.toWeb),
-        ),
-      );
+    request: (path: string, init?: RequestInit): Promise<Response> =>
+      handler.handler(new Request(`http://localhost${path}`, init)),
+    close: () => {
+      client.close();
+      void handler.dispose();
     },
-    close: () => client.close(),
     client,
   };
 }
@@ -284,6 +258,22 @@ it("JSON write routes reject other content types", async () => {
     body: "author=Leo",
   });
   expect(response.status).toBe(415);
+  app.close();
+});
+
+it("answers CORS preflights for any path", async () => {
+  const app = testApp();
+  const response = await app.request("/api/wishes/anything", {
+    method: "OPTIONS",
+    headers: { Origin: "https://wishlist.example.com" },
+  });
+  expect(response.status).toBe(204);
+  expect(response.headers.get("Access-Control-Allow-Origin")).toBe(
+    "https://wishlist.example.com",
+  );
+  expect(response.headers.get("Access-Control-Allow-Methods")).toContain(
+    "PATCH",
+  );
   app.close();
 });
 

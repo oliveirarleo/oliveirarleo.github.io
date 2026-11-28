@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
-import { Cause, Effect, Fiber } from "effect";
+import { Cause, Effect, Fiber, Layer } from "effect";
+import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
@@ -25,9 +26,12 @@ const program = HttpServer.HttpServer.pipe(
       ),
     ),
   ),
-  Effect.andThen(HttpServer.serveEffect(app)),
-  // Node keeps its listener open; park the main fiber until a signal arrives.
-  Effect.andThen(Effect.never),
+  // The API logs requests through pino itself, so both built-in loggers stay off.
+  Effect.andThen(
+    Layer.launch(
+      HttpRouter.serve(app, { disableLogger: true, disableListenLog: true }),
+    ),
+  ),
   Effect.provide(
     NodeHttpServer.layer(() => createServer(), {
       host: config.HOST,
@@ -40,7 +44,6 @@ const program = HttpServer.HttpServer.pipe(
       process.exitCode = 1;
     }),
   ),
-  Effect.scoped,
 );
 
 const fiber = Effect.runFork(program);
