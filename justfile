@@ -43,6 +43,7 @@ api:
 
 # Format, lint, and type-check with Vite+, then type-check Astro and test
 check:
+    pnpm exec astro sync
     pnpm exec vp check
     pnpm exec astro check
     pnpm exec vp test
