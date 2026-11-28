@@ -16,16 +16,18 @@ const app = createApp(db, {
   turnstileSecret: config.TURNSTILE_SECRET,
 });
 
-const program = Effect.gen(function* () {
-  const server = yield* HttpServer.HttpServer;
-  logger.info(
-    { address: HttpServer.formatAddress(server.address) },
-    "Wishlist API listening",
-  );
-  yield* HttpServer.serveEffect(app);
+const program = HttpServer.HttpServer.pipe(
+  Effect.tap((server) =>
+    Effect.sync(() =>
+      logger.info(
+        { address: HttpServer.formatAddress(server.address) },
+        "Wishlist API listening",
+      ),
+    ),
+  ),
+  Effect.andThen(HttpServer.serveEffect(app)),
   // Node keeps its listener open; park the main fiber until a signal arrives.
-  yield* Effect.never;
-}).pipe(
+  Effect.andThen(Effect.never),
   Effect.provide(
     NodeHttpServer.layer(() => createServer(), {
       host: config.HOST,
