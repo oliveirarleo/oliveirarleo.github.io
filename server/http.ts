@@ -1,10 +1,11 @@
-import { Data, Effect } from "effect";
-import type { Context } from "hono";
-import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { Data, Effect, Option } from "effect";
+import * as Headers from "effect/http/Headers";
+import type * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import type { ApiErrorCode } from "../shared/api-errors.ts";
 
 export class HttpError extends Data.TaggedError("HttpError")<{
-  status: ContentfulStatusCode;
+  status: number;
   code: ApiErrorCode;
   message: string;
 }> {}
@@ -14,18 +15,20 @@ export const errorBody = (code: ApiErrorCode, message: string) => ({
 });
 
 export const jsonError = (
-  status: ContentfulStatusCode,
+  status: number,
   code: ApiErrorCode,
   message: string,
 ) => Effect.fail(new HttpError({ status, code, message }));
 
 /** The one wire shape for failures: `{ error: { code, message } }`. */
 export const jsonApiError = (
-  c: Context,
-  status: ContentfulStatusCode,
+  status: number,
   code: ApiErrorCode,
   message: string,
-) => c.json(errorBody(code, message), status);
+) =>
+  HttpServerResponse.jsonUnsafe(errorBody(code, message), {
+    status,
+  });
 
 /** Maps anything that is not already an `HttpError` onto an internal error. */
 export const asHttpError = (error: unknown) =>
@@ -37,16 +40,8 @@ export const asHttpError = (error: unknown) =>
         message: "The request could not be completed.",
       });
 
-export async function respond<A>(
-  c: Context,
-  effect: Effect.Effect<A, HttpError>,
-  successStatus: ContentfulStatusCode = 200,
-) {
-  return Effect.runPromise(
-    Effect.match(effect, {
-      onFailure: (error) =>
-        c.json(errorBody(error.code, error.message), error.status),
-      onSuccess: (value) => c.json(value, successStatus),
-    }),
-  );
-}
+/** Reads a request header by name, case-insensitively. */
+export const header = (
+  request: HttpServerRequest.HttpServerRequest,
+  name: string,
+) => Option.getOrUndefined(Headers.get(request.headers, name));

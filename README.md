@@ -73,9 +73,10 @@ just clean       # remove every wish from the dev database
   background class, and the reduced-motion rule.
 - **Public page:** `https://oliveirarleo.com/wishlist/`, deployed to GitHub
   Pages. No Worker or separate subdomain is required.
-- **Shared API:** Hono + Effect + Drizzle on `node:sqlite`, running on the
-  NixOS server. Drizzle is pinned to the 1.0 release candidate because the
-  stable release does not yet ship the `node:sqlite` driver.
+- **Shared API:** the Effect HTTP server (`effect/http`) + Drizzle on
+  `node:sqlite`, running on the NixOS server. There is no web framework.
+  Drizzle is pinned to the 1.0 release candidate because the stable release
+  does not yet ship the `node:sqlite` driver.
 - **API artifact:** `vp pack` bundles `server/index.ts` and every runtime
   dependency into `dist/api/index.mjs`, copying `server/migrations/` beside it.
   The NixOS package ships only that folder, not `node_modules`.

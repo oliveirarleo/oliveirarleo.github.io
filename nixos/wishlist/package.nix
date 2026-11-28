@@ -12,7 +12,7 @@ buildNpmPackage {
   };
 
   inherit nodejs;
-  npmDepsHash = "sha256-tWDXGB1iVIrMy3KEDqze+mvJRz+DAacr/BiTcO8wNAw=";
+  npmDepsHash = "sha256-FDJ/Okq/RTl2+hf57iiwVe71yuUm0EmA73RvoSQazRI=";
   npmInstallFlags = [ "--ignore-scripts" ];
   # Vite+ bundles the API into dist/api: one file plus the migrations folder.
   npmBuildScript = "build:api";

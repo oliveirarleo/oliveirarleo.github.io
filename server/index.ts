@@ -1,4 +1,7 @@
-import { serve } from "@hono/node-server";
+import { createServer } from "node:http";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import { Cause, Effect, Fiber } from "effect";
+import * as HttpServer from "effect/http/HttpServer";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { createDatabase } from "./database.ts";
@@ -13,30 +16,35 @@ const app = createApp(db, {
   turnstileSecret: config.TURNSTILE_SECRET,
 });
 
-const server = serve(
-  { fetch: app.fetch, hostname: config.HOST, port: config.PORT },
-  (info) => {
-    logger.info(
-      { address: info.address, port: info.port },
-      "Wishlist API listening",
-    );
-  },
+const program = Effect.gen(function* () {
+  const server = yield* HttpServer.HttpServer;
+  logger.info(
+    { address: HttpServer.formatAddress(server.address) },
+    "Wishlist API listening",
+  );
+  yield* HttpServer.serveEffect(app);
+  // Node keeps its listener open; park the main fiber until a signal arrives.
+  yield* Effect.never;
+}).pipe(
+  Effect.provide(
+    NodeHttpServer.layer(() => createServer(), {
+      host: config.HOST,
+      port: config.PORT,
+    }),
+  ),
+  Effect.catchCause((cause) =>
+    Effect.sync(() => {
+      logger.error({ err: Cause.pretty(cause) }, "Wishlist API server error");
+      process.exitCode = 1;
+    }),
+  ),
+  Effect.scoped,
 );
 
-server.on("error", (error: NodeJS.ErrnoException) => {
-  if (error.code === "EADDRINUSE") {
-    logger.error(
-      { port: config.PORT },
-      "Port is already in use. Stop the other API process or change PORT.",
-    );
-  } else {
-    logger.error({ err: error }, "Wishlist API server error");
-  }
-  process.exit(1);
-});
+const fiber = Effect.runFork(program);
 
 function shutdown() {
-  server.close(() => {
+  void Effect.runPromise(Fiber.interrupt(fiber)).finally(() => {
     client.close();
     process.exit(0);
   });
