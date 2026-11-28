@@ -34,3 +34,6 @@ pnpm-debug.log*
 
 # nix build output
 /result
+
+# Vite+ generated hook dispatcher
+.vite-hooks/_/

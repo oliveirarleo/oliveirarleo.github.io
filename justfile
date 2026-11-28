@@ -37,14 +37,23 @@ dev:
 web:
     pnpm dev
 
-# Run only the Hono API
+# Run only the Hono API from source
 api:
     pnpm dev:api
 
-# Type-check Astro and run all tests
+# Format, lint, and type-check with Vite+, then type-check Astro and test
 check:
+    pnpm exec vp check
     pnpm exec astro check
-    pnpm test
+    pnpm exec vp test
+
+# Format the repository with Vite+
+fmt:
+    pnpm exec vp fmt --write
+
+# Lint with Vite+
+lint:
+    pnpm exec vp lint
 
 # Deploy to production: checks, tests, snapshot, build, switch, verify, push
 deploy:
@@ -57,14 +66,23 @@ test: check
 migrations:
     pnpm exec drizzle-kit generate
 
-# Fill the local development database with demo authors and wishes
+# Fill the local development database with demo wishes
 seed:
     node --env-file-if-exists=.env --env-file-if-exists=.dev.env scripts/seed-dev.ts
 
-# Remove all wishes and reactions from the local development database
+# Remove every wish from the local development database
 clean:
     node --env-file-if-exists=.env --env-file-if-exists=.dev.env scripts/clean-dev.ts
 
-# Build the static site
+# Build the static site and the bundled API artifact
 build:
     pnpm build
+    pnpm build:api
+
+# Build only the static site
+build-web:
+    pnpm build
+
+# Build only the API artifact into dist/api
+build-api:
+    pnpm build:api

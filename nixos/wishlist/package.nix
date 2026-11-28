@@ -12,17 +12,18 @@ buildNpmPackage {
   };
 
   inherit nodejs;
-  npmDepsHash = "sha256-E1Oxvmrdn9680mV4z/kMWZXk515mT9fiU9Ank/57K5k=";
-  npmInstallFlags = [ "--omit=dev" "--ignore-scripts" ];
-  dontNpmBuild = true;
+  npmDepsHash = "sha256-tWDXGB1iVIrMy3KEDqze+mvJRz+DAacr/BiTcO8wNAw=";
+  npmInstallFlags = [ "--ignore-scripts" ];
+  # Vite+ bundles the API into dist/api: one file plus the migrations folder.
+  npmBuildScript = "build:api";
 
   installPhase = ''
     runHook preInstall
     mkdir -p $out/lib/wishlist $out/bin
-    cp -r package.json node_modules server shared $out/lib/wishlist/
+    cp -r dist/api/. $out/lib/wishlist/
     cat > $out/bin/wishlist-api <<EOF
     #!${nodejs}/bin/node
-    import "$out/lib/wishlist/server/index.ts";
+    import "$out/lib/wishlist/index.mjs";
     EOF
     chmod +x $out/bin/wishlist-api
     runHook postInstall

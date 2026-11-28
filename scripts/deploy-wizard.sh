@@ -355,10 +355,12 @@ pause "Press Enter to run checks and tests"
 
 # ── 2 ─────────────────────────────────────────────────────────────────────
 stage "Checks and tests"
-say "Type-check the Astro app and run the full Vitest suite. A failure stops here,"
-say "before production is touched."
+say "Format, lint, type-check, and test with Vite+. A failure stops here, before"
+say "production is touched."
+pnpm install --frozen-lockfile
+pnpm exec vp check
 pnpm exec astro check
-pnpm test
+pnpm exec vp test
 note "checks and tests passed"
 pause "Press Enter to take the database snapshot"
 

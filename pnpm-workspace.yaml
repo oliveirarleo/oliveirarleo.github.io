@@ -13,3 +13,8 @@ minimumReleaseAgeExclude:
 
 allowBuilds:
   esbuild: true
+
+# NixOS cannot run the generic glibc tsrs binary; the musl build is static.
+# The alias keeps tsrs looking for its usual platform package name.
+overrides:
+  "@tsrs/linux-x64-gnu": npm:@tsrs/linux-x64-musl@7.1.0-beta.tsrs4

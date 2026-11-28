@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@solidjs/testing-library";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { Wish } from "../../lib/wishlist-api";
 import AuthorCard from "./AuthorCard";
 

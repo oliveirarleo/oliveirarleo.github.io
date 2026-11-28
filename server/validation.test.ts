@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import { normalizeWebUrl } from "./validation.ts";
 
 it("normalizes safe HTTP links", () => {

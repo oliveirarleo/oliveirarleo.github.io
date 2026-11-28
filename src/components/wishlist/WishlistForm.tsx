@@ -5,6 +5,7 @@ import type { TurnstileFieldHandle } from "./TurnstileField";
 import TurnstileField from "./TurnstileField";
 import { readTurnstileToken, turnstileTokenMissing } from "./turnstile-token";
 import WishFields, { wishLabelClass } from "./WishFields";
+import { field } from "./form-data";
 import { INVALID_LINK_MESSAGE, validWishLink } from "./wish-link";
 
 export default function WishlistForm(props: {
@@ -23,7 +24,7 @@ export default function WishlistForm(props: {
     if (!form?.reportValidity()) return;
     const data = new FormData(form);
     const linkInput = form.querySelector<HTMLInputElement>('[name="link"]');
-    const link = String(data.get("link")).trim();
+    const link = field(data, "link").trim();
     if (!validWishLink(link)) {
       linkInput?.setCustomValidity(INVALID_LINK_MESSAGE);
       form.reportValidity();
@@ -42,8 +43,8 @@ export default function WishlistForm(props: {
 
     setSubmitting(true);
     const created = await props.onCreate({
-      author: String(data.get("author")).trim(),
-      name: String(data.get("name")).trim(),
+      author: field(data, "author").trim(),
+      name: field(data, "name").trim(),
       link,
       turnstileToken,
     });

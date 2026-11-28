@@ -2,6 +2,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 import type { Wish, WishDraft } from "../../lib/wishlist-api";
 import DialogClose from "./DialogClose";
 import WishFields from "./WishFields";
+import { field } from "./form-data";
 import { INVALID_LINK_MESSAGE, validWishLink } from "./wish-link";
 
 export default function WishEditor(props: {
@@ -28,7 +29,7 @@ export default function WishEditor(props: {
     if (!wish || !form?.reportValidity()) return;
     const data = new FormData(form);
     const linkInput = form.querySelector<HTMLInputElement>('[name="link"]');
-    const link = String(data.get("link")).trim();
+    const link = field(data, "link").trim();
     if (!validWishLink(link)) {
       linkInput?.setCustomValidity(INVALID_LINK_MESSAGE);
       form.reportValidity();
@@ -38,7 +39,7 @@ export default function WishEditor(props: {
     setMessage("");
     setSaving(true);
     const saved = await props.onSave(wish, {
-      name: String(data.get("name")).trim(),
+      name: field(data, "name").trim(),
       link,
     });
     setSaving(false);

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import { ApiError, createWishlistApi } from "./wishlist-api.ts";
 
 it("API failures keep the code, status and message", async () => {
@@ -38,7 +38,12 @@ it("writes use JSON and send no authorization header", async () => {
   globalThis.fetch = async (input, init) => {
     calls.push({
       method: init?.method ?? "GET",
-      url: String(input),
+      url:
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url,
       body: typeof init?.body === "string" ? init.body : null,
       headers: Object.fromEntries(new Headers(init?.headers).entries()),
     });

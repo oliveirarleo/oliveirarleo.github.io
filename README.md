@@ -38,17 +38,27 @@ when `PUBLIC_TURNSTILE_SITE_KEY` is set, so production must set both values:
 with the secret set and no site key, the widget is hidden and every wish is
 rejected.
 
-### Build
+### Build and checks
+
+The whole toolchain is [Vite+](https://viteplus.dev): `vp check` formats with
+Oxfmt, lints with Oxlint (type-aware), and type-checks with tsrs; `vp test` runs
+Vitest; `vp pack` builds the API.
 
 ```sh
-just build # or: pnpm build, then pnpm astro preview
+just check  # vp check + astro check + vp test
+just build  # static site into dist/ plus the API artifact into dist/api/
+just fmt    # format the repository
+just lint   # lint only
 ```
+
+`pnpm install` runs `vp config`, which installs the Vite+ hook dispatcher.
+The committed pre-commit hook (`.vite-hooks/pre-commit`) runs `vp staged`,
+which formats and fixes staged files.
 
 Other useful recipes:
 
 ```sh
-just install     # install dependencies
-just check       # Astro type-check + all tests
+just install     # install dependencies (also installs the Vite+ hook dispatcher)
 just migrations  # generate Drizzle migrations after editing the schema
 just seed        # fill the dev database with demo wishes
 just clean       # remove every wish from the dev database
@@ -66,6 +76,9 @@ just clean       # remove every wish from the dev database
 - **Shared API:** Hono + Effect + Drizzle on `node:sqlite`, running on the
   NixOS server. Drizzle is pinned to the 1.0 release candidate because the
   stable release does not yet ship the `node:sqlite` driver.
+- **API artifact:** `vp pack` bundles `server/index.ts` and every runtime
+  dependency into `dist/api/index.mjs`, copying `server/migrations/` beside it.
+  The NixOS package ships only that folder, not `node_modules`.
 - **Public API host:** `wishlist-api.oliveirarleo.com` through Cloudflare
   Tunnel.
 - **Storage:** a single SQLite database on the server (see Backups).
@@ -169,7 +182,7 @@ just deploy # or: ./scripts/deploy-wizard.sh
 It stops on the first failure, and everything before the switch is read-only:
 
 1. preflight (clean `main`, commits to ship, current generation, row counts)
-2. `astro check` and the full Vitest suite
+2. `vp check` (format, lint, type-check), `astro check`, and `vp test`
 3. a verified online SQLite snapshot in `/var/lib/wishlist/backups`
 4. `nix flake update wishlist`, then `nixos-rebuild build` (no restart)
 5. `nixos-rebuild switch`, then health, row counts, and the backup timer

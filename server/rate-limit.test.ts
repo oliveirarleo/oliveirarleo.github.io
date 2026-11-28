@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import { createRateLimiter } from "./rate-limit.ts";
 
 it("rate limiter admits the limit and resets after its window", () => {

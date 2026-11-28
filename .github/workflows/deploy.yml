@@ -5,7 +5,7 @@ on:
   # Using a different branch name? Replace `main` with your branch’s name
   push:
     branches: [main]
-  # Allows you to run this workflow manually from the Actions tab on GitHub.
+  # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
 # Allow this job to clone the repo and create a page deployment
@@ -15,7 +15,22 @@ permissions:
   id-token: write
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vp check
+      - run: pnpm exec astro check
+      - run: pnpm exec vp test
+
   build:
+    needs: check
     runs-on: ubuntu-latest
     env:
       PUBLIC_WISHLIST_API_URL: https://wishlist-api.oliveirarleo.com

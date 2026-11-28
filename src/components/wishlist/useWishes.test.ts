@@ -1,5 +1,5 @@
 import { cleanup, renderHook, waitFor } from "@solidjs/testing-library";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { Wish, WishlistApi } from "../../lib/wishlist-api";
 import type { UseWishesDeps } from "./useWishes";
 import { useWishes } from "./useWishes";

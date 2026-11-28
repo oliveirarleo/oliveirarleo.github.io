@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import { envSchema, loadConfig } from "./config.ts";
 
 const required = {

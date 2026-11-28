@@ -1,5 +1,5 @@
 import { render } from "@solidjs/testing-library";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { useMediaQuery } from "./useMediaQuery";
 
 // A phone viewport: every query matches, which is what used to break hydration.

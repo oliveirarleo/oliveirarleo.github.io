@@ -5,5 +5,5 @@
     "jsx": "preserve",
     "jsxImportSource": "solid-js"
   },
-  "exclude": ["result", "dist", "node_modules"]
+  "exclude": ["result", "dist", "node_modules", "vite.config.ts"]
 }

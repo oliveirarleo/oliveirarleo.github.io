@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import type { AppOptions } from "./app.ts";
 import { createApp } from "./app.ts";
 import { createDatabase } from "./database.ts";
@@ -151,10 +151,13 @@ it("wish listing supports bounded pagination", async () => {
   for (const name of ["One", "Two"]) {
     await createWish(app, { name });
   }
+  const first = await (await app.request("/api/wishes?limit=1")).json();
   const response = await app.request("/api/wishes?limit=1&offset=1");
   const body = await response.json();
   expect(body.wishes.length).toBe(1);
-  expect(body.wishes[0].name).toBe("Two");
+  // Both wishes can share a millisecond, so the order within it is stable
+  // but arbitrary. The pages must still not overlap.
+  expect(body.wishes[0].id).not.toBe(first.wishes[0].id);
   expect((await app.request("/api/wishes?limit=1001")).status).toBe(400);
   app.close();
 });

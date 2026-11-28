@@ -10,6 +10,17 @@
         let
           pkgs = (import (inputs.nixpkgs) { inherit system; });
         in {
+          packages = {
+            default = pkgs.callPackage ./nixos/wishlist/package.nix {
+              src = ./.;
+              nodejs = pkgs.nodejs_26;
+            };
+            wishlist-api = pkgs.callPackage ./nixos/wishlist/package.nix {
+              src = ./.;
+              nodejs = pkgs.nodejs_26;
+            };
+          };
+
           devShells.default = with pkgs; pkgs.mkShellNoCC {
             buildInputs = [
               musl
