@@ -287,6 +287,82 @@ it("API failures use the shared error envelope", async () => {
   app.close();
 });
 
+it("unknown routes still carry the shared headers", async () => {
+  const app = testApp();
+  const response = await app.request("/api/nope", {
+    headers: { "X-Request-Id": "fallback-request-1" },
+  });
+  expect(response.status).toBe(404);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  expect(response.headers.get("X-Request-Id")).toBe("fallback-request-1");
+  expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  app.close();
+});
+
+it("the router normalizes trailing and duplicate slashes", async () => {
+  const app = testApp();
+  expect((await app.request("/api/wishes/")).status).toBe(200);
+  expect((await app.request("//api//wishes")).status).toBe(200);
+  app.close();
+});
+
+it("the router matches paths case-insensitively", async () => {
+  const app = testApp();
+  expect((await app.request("/API/Wishes")).status).toBe(200);
+  app.close();
+});
+
+it("HEAD is answered by the fallback, not the GET route", async () => {
+  const app = testApp();
+  const response = await app.request("/api/wishes", { method: "HEAD" });
+  expect(response.status).toBe(404);
+  expect(await response.text()).toBe("");
+  app.close();
+});
+
+it("unsupported methods on known paths get the 404 envelope", async () => {
+  const app = testApp();
+  const requests: Array<[string, string]> = [
+    ["PUT", "/api/wishes"],
+    ["POST", "/api/wishes/anything"],
+    ["DELETE", "/api/health"],
+  ];
+  for (const [method, path] of requests) {
+    const response = await app.request(path, {
+      method,
+      headers: { "Content-Type": "application/json", ...ip },
+      body: "{}",
+    });
+    expect(response.status, `${method} ${path}`).toBe(404);
+    expect((await response.json()).error.code).toBe("not_found");
+  }
+  app.close();
+});
+
+it("path parameters are percent-decoded exactly once", async () => {
+  const app = testApp();
+  const created = await createWish(app);
+  const patch = (id: string) =>
+    app.request(`/api/wishes/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...ip },
+      body: JSON.stringify({ name: "Renamed", link: "https://example.com" }),
+    });
+
+  // One decode turns %2D back into the dashes of the stored id.
+  const found = await patch(created.wish.id.replaceAll("-", "%2D"));
+  expect(found.status).toBe(200);
+  const body = await found.json();
+  expect(body.wish.id).toBe(created.wish.id);
+  expect(body.wish.name).toBe("Renamed");
+
+  // A second decode would turn %252D into a dash and match; it must not.
+  const doubleEncoded = await patch(created.wish.id.replaceAll("-", "%252D"));
+  expect(doubleEncoded.status).toBe(404);
+  expect((await doubleEncoded.json()).error.code).toBe("wish_not_found");
+  app.close();
+});
+
 it("adds are rate limited per IP", async () => {
   const app = testApp(1);
   expect((await postWish(app)).status).toBe(201);
