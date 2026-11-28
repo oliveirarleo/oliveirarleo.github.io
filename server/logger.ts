@@ -17,7 +17,6 @@ export const logger = pino({
       "authSecret",
       "req.headers.authorization",
       "headers.authorization",
-      "err.config.BETTER_AUTH_SECRET",
       "err.config.TURNSTILE_SECRET",
     ],
     censor: "[Redacted]",

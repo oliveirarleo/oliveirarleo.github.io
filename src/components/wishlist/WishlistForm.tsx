@@ -1,6 +1,5 @@
 import { ArrowRight } from "lucide-solid";
 import { createSignal, Show } from "solid-js";
-import type { StoredUser } from "../../lib/user-secrets";
 import type { CreateWishInput } from "../../lib/wishlist-api";
 import type { TurnstileFieldHandle } from "./TurnstileField";
 import TurnstileField from "./TurnstileField";
@@ -9,7 +8,6 @@ import WishFields, { wishLabelClass } from "./WishFields";
 import { INVALID_LINK_MESSAGE, validWishLink } from "./wish-link";
 
 export default function WishlistForm(props: {
-  activeUser: StoredUser | null;
   turnstileSiteKey?: string | undefined;
   onCreate: (input: CreateWishInput) => Promise<boolean>;
   onInput: () => void;
@@ -44,7 +42,7 @@ export default function WishlistForm(props: {
 
     setSubmitting(true);
     const created = await props.onCreate({
-      author: props.activeUser?.name ?? String(data.get("author")).trim(),
+      author: String(data.get("author")).trim(),
       name: String(data.get("name")).trim(),
       link,
       turnstileToken,
@@ -71,21 +69,19 @@ export default function WishlistForm(props: {
         props.onInput();
       }}
     >
-      <Show when={!props.activeUser}>
-        <label class={wishLabelClass} for="author">
-          Your name
-        </label>
-        <input
-          id="author"
-          name="author"
-          type="text"
-          class="input h-[43px] w-full bg-white text-[13px] text-[#35483e] placeholder:text-[#9aa39b] focus:outline-none focus:border-[#779083] focus:shadow-[0_0_0_3px_#355a4a17]"
-          placeholder="e.g. Charlie"
-          autocomplete="name"
-          maxlength="60"
-          required
-        />
-      </Show>
+      <label class={wishLabelClass} for="author">
+        Your name
+      </label>
+      <input
+        id="author"
+        name="author"
+        type="text"
+        class="input h-[43px] w-full bg-white text-[13px] text-[#35483e] placeholder:text-[#9aa39b] focus:outline-none focus:border-[#779083] focus:shadow-[0_0_0_3px_#355a4a17]"
+        placeholder="e.g. Charlie"
+        autocomplete="name"
+        maxlength="60"
+        required
+      />
 
       <WishFields idPrefix="create-wish" />
 

@@ -65,10 +65,8 @@ export default function Wishlist(props: WishlistProps) {
 
           <WishlistList
             wishes={wishlist.wishes()}
-            activeUserId={wishlist.session.activeUser()?.id}
             onRemove={wishlist.remove}
             onEdit={wishlist.edit}
-            onReact={wishlist.react}
           />
           <Show when={wishlist.listNotice()}>
             {(notice) => <StatusAlert notice={notice()} class="mt-4" />}
@@ -91,7 +89,8 @@ export default function Wishlist(props: WishlistProps) {
         <Show when={!isMobile()}>
           <div class="lg:sticky lg:top-7">
             <AddWishSidebar
-              session={wishlist.session}
+              notice={wishlist.notice()}
+              clearNotice={wishlist.clearNotice}
               createWish={wishlist.createWish}
               turnstileSiteKey={props.turnstileSiteKey}
             />
@@ -102,7 +101,8 @@ export default function Wishlist(props: WishlistProps) {
       <Show when={isMobile()}>
         <AddWishDialog
           panel={panel}
-          session={wishlist.session}
+          notice={wishlist.notice()}
+          clearNotice={wishlist.clearNotice}
           createWish={wishlist.createWish}
           turnstileSiteKey={props.turnstileSiteKey}
         />

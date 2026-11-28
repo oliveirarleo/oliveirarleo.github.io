@@ -1,9 +1,8 @@
 /**
  * Clears all wishlist data from the local development database.
  *
- * Removes wishes and authors (sessions and password accounts cascade), and
- * leaves the schema in place so `just seed` can repopulate it. Refuses to run
- * in production.
+ * Removes every wish and leaves the schema in place so `just seed` can
+ * repopulate it. Refuses to run in production.
  */
 import { loadConfig } from "../server/config.ts";
 import { createDatabase } from "../server/database.ts";
@@ -16,23 +15,17 @@ if (config.NODE_ENV === "production") {
 const { client } = createDatabase(config.DATABASE_PATH);
 
 try {
-  const count = (table: "wishes" | "users") =>
-    (
-      client.prepare(`select count(*) as total from ${table}`).get() as {
-        total: number;
-      }
-    ).total;
+  const wishesBefore = (
+    client.prepare("select count(*) as total from wishes").get() as {
+      total: number;
+    }
+  ).total;
 
-  const wishesBefore = count("wishes");
-  const usersBefore = count("users");
-
-  // Deleting authors cascades to wishes, sessions and password accounts.
   client.exec("delete from wishes");
-  client.exec("delete from users");
 
   console.log(`Database: ${config.DATABASE_PATH}`);
   console.log(
-    `Removed ${wishesBefore} wishes and ${usersBefore} authors. Run \`just seed\` to repopulate.`,
+    `Removed ${wishesBefore} wishes. Run \`just seed\` to repopulate.`,
   );
 } finally {
   client.close();

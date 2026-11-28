@@ -4,7 +4,6 @@ import { envSchema, loadConfig } from "./config.ts";
 
 const required = {
   ALLOWED_ORIGIN: "https://example.com",
-  BETTER_AUTH_SECRET: "local-test-auth-secret-at-least-32-characters",
 };
 
 it("environment defaults are decoded", () => {
@@ -43,12 +42,7 @@ it("required configuration is validated", () => {
   expect(() =>
     Schema.decodeUnknownSync(envSchema)({ ...required, NODE_ENV: "staging" }),
   ).toThrow();
-  expect(() =>
-    loadConfig({
-      BETTER_AUTH_SECRET: "local-test-auth-secret-at-least-32-characters",
-    }),
-  ).toThrow();
-  expect(() => loadConfig({ ALLOWED_ORIGIN: "https://example.com" })).toThrow();
+  expect(() => loadConfig({})).toThrow();
   expect(() => loadConfig(required)).not.toThrow();
 });
 

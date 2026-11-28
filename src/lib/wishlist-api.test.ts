@@ -1,22 +1,5 @@
 import { expect, it } from "vitest";
-import {
-  ApiError,
-  createWishlistApi,
-  isSessionRejection,
-} from "./wishlist-api.ts";
-
-it("session rejections are told apart by code, not status", () => {
-  expect(isSessionRejection(new ApiError("nope", 401, "session_expired"))).toBe(
-    true,
-  );
-  expect(isSessionRejection(new ApiError("nope", 401, "wrong_secret"))).toBe(
-    false,
-  );
-  expect(isSessionRejection(new ApiError("bad", 400, "invalid_request"))).toBe(
-    false,
-  );
-  expect(isSessionRejection(new Error("network"))).toBe(false);
-});
+import { ApiError, createWishlistApi } from "./wishlist-api.ts";
 
 it("API failures keep the code, status and message", async () => {
   const originalFetch = globalThis.fetch;
@@ -24,55 +7,71 @@ it("API failures keep the code, status and message", async () => {
     Response.json(
       {
         error: {
-          code: "session_expired",
-          message: "Use your secret to manage wishes.",
+          code: "wish_not_found",
+          message: "Wish not found.",
         },
       },
-      { status: 401 },
+      { status: 404 },
     );
   try {
     const api = createWishlistApi("https://api.example.com");
-    await expect(api.remove("wish-1", "stale-token")).rejects.toSatisfy(
-      (error) => {
-        expect(error instanceof ApiError).toBeTruthy();
-        expect(error.status).toBe(401);
-        expect(error.code).toBe("session_expired");
-        expect(error.message).toBe("Use your secret to manage wishes.");
-        return true;
-      },
-    );
+    await expect(api.remove("wish-1")).rejects.toSatisfy((error) => {
+      expect(error instanceof ApiError).toBeTruthy();
+      expect(error.status).toBe(404);
+      expect(error.code).toBe("wish_not_found");
+      expect(error.message).toBe("Wish not found.");
+      return true;
+    });
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-it("reactions use idempotent PUT and DELETE on one reaction resource", async () => {
+it("writes use JSON and send no authorization header", async () => {
   const originalFetch = globalThis.fetch;
-  const calls: { method: string; url: string; body: string | null }[] = [];
+  const calls: {
+    method: string;
+    url: string;
+    body: string | null;
+    headers: Record<string, string>;
+  }[] = [];
   globalThis.fetch = async (input, init) => {
     calls.push({
       method: init?.method ?? "GET",
       url: String(input),
       body: typeof init?.body === "string" ? init.body : null,
+      headers: Object.fromEntries(new Headers(init?.headers).entries()),
     });
-    return Response.json({ wish: { id: "wish-1" } });
+    return Response.json({ wish: { id: "wish-1" }, ok: true });
   };
   try {
     const api = createWishlistApi("https://api.example.com/");
-    await api.setReaction("wish-1", "❤️", "token");
-    await api.clearReaction("wish-1", "token");
+    await api.update("wish-1", { name: "Book", link: "https://example.com" });
+    await api.remove("wish-1");
     expect(calls).toEqual([
       {
-        method: "PUT",
-        url: "https://api.example.com/api/wishes/wish-1/reaction",
-        body: JSON.stringify({ emoji: "❤️" }),
+        method: "PATCH",
+        url: "https://api.example.com/api/wishes/wish-1",
+        body: JSON.stringify({
+          name: "Book",
+          link: "https://example.com",
+        }),
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+        },
       },
       {
         method: "DELETE",
-        url: "https://api.example.com/api/wishes/wish-1/reaction",
-        body: null,
+        url: "https://api.example.com/api/wishes/wish-1",
+        body: "{}",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+        },
       },
     ]);
+    expect(calls.some(({ headers }) => "authorization" in headers)).toBe(false);
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -61,9 +61,7 @@ in
       default = null;
       example = "/run/secrets/wishlist.env";
       description = ''
-        EnvironmentFile containing TURNSTILE_SECRET and BETTER_AUTH_SECRET.
-        WISHLIST_SECRET_PEPPER belongs there too while accounts created before
-        the Better Auth migration still need their first sign-in.
+        EnvironmentFile containing TURNSTILE_SECRET.
         A sops-nix template is recommended so secrets are not stored in the Nix store.
       '';
     };
@@ -103,8 +101,8 @@ in
       };
     };
 
-    # Daily consistent SQLite snapshot. Losing the database loses every wish and
-    # every user secret, so keep the newest 14 copies.
+    # Daily consistent SQLite snapshot. Losing the database loses every wish,
+    # so keep the newest 14 copies.
     systemd.services.wishlist-backup = {
       description = "Back up the Christmas wishlist database";
       serviceConfig = {

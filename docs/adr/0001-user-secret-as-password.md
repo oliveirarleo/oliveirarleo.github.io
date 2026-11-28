@@ -1,6 +1,6 @@
 # 0001. Use the six-character user secret as the Better Auth password
 
-Status: accepted
+Status: superseded by [0002](0002-remove-authentication.md)
 
 ## Context
 

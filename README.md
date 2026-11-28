@@ -31,12 +31,12 @@ Create a local `.env` based on `.env.example`, and set the frontend's API
 address there so it points at the local API.
 
 Turnstile is enforced by the API whenever `TURNSTILE_SECRET` is set, in any
-`NODE_ENV`, on every route that writes or checks a secret (including session
-rotation). When it is unset, as in a default development setup, the API skips
-the check, so local work needs no Cloudflare keys or network access. Production
-requires the secret. The site shows the widget only when
-`PUBLIC_TURNSTILE_SITE_KEY` is set, so production must set both values: with the
-secret set and no site key, the widget is hidden and every write is rejected.
+`NODE_ENV`, on wish creation. When it is unset, as in a default development
+setup, the API skips the check, so local work needs no Cloudflare keys or
+network access. Production requires the secret. The site shows the widget only
+when `PUBLIC_TURNSTILE_SITE_KEY` is set, so production must set both values:
+with the secret set and no site key, the widget is hidden and every wish is
+rejected.
 
 ### Build
 
@@ -50,8 +50,8 @@ Other useful recipes:
 just install     # install dependencies
 just check       # Astro type-check + all tests
 just migrations  # generate Drizzle migrations after editing the schema
-just seed        # fill the dev database with demo authors and wishes
-just clean       # remove every wish and author from the dev database
+just seed        # fill the dev database with demo wishes
+just clean       # remove every wish from the dev database
 ```
 
 ## Wishlist architecture
@@ -59,11 +59,8 @@ just clean       # remove every wish and author from the dev database
 - **Frontend:** Astro + Solid island at `/wishlist/`, built statically and
   deployed to GitHub Pages.
 - **UI:** Tailwind CSS v4 + DaisyUI with a custom Christmas theme in
-  `src/styles/ui.css`. The page shell and the wishlist components use Tailwind
-  utilities only; the old `wishlist.css` stylesheet is gone. This restyle and
-  the `just seed`/`just clean` helpers shipped alongside the user-secret
-  migration and are not part of the ADR 0001 decision. `ui.css` holds only the
-  theme, the paper-grain background class, and the reduced-motion rule.
+  `src/styles/ui.css`. `ui.css` holds only the theme, the paper-grain
+  background class, and the reduced-motion rule.
 - **Public page:** `https://oliveirarleo.com/wishlist/`, deployed to GitHub
   Pages. No Worker or separate subdomain is required.
 - **Shared API:** Hono + Effect + Drizzle on `node:sqlite`, running on the
@@ -74,68 +71,38 @@ just clean       # remove every wish and author from the dev database
 - **Storage:** a single SQLite database on the server (see Backups).
 - **Migrations:** versioned SQL files in `server/migrations/`, generated with
   Drizzle Kit and applied automatically when the API starts.
-- **Identity and authorization:** Better Auth owns identity. Names are its
-  usernames, the six-character user secret is the password, and sessions are
-  bearer tokens. No public Better Auth routes are mounted. See
-  `docs/adr/0001-user-secret-as-password.md` for the decision and its
-  trade-offs.
-- **Spam protection:** Cloudflare Turnstile plus strict in-memory rate limits
-  per IP and globally on every route that checks a secret.
+- **No accounts:** a wish stores the display name typed on the form. Names are
+  not unique and not authenticated. Anyone can add a wish, and anyone can edit
+  or remove any wish. There is no sign-in, session, secret, or user table. See
+  `docs/adr/0002-remove-authentication.md`.
+- **No reactions:** the emoji reaction feature was removed together with
+  accounts; the API and the list only expose wishes.
+- **Spam protection:** Cloudflare Turnstile on wish creation plus strict
+  in-memory rate limits per IP and globally on every write.
 
 The API reads its configuration once at startup and fails fast with a clear
 error when a value is missing or invalid.
 
-Anyone can list the wishes (in pages) and add a wish. Signed-in users can
-react to any wish; the owner of a name can edit or remove that name's wishes and
-rotate its secret. Nobody else can. A health check reports whether the database
-is reachable. GET responses never expose secrets, password hashes, placeholder
-emails, or account details.
+`GET /api/wishes` lists wishes in pages. `POST /api/wishes` adds one and
+requires Turnstile when configured. `PATCH /api/wishes/:id` edits the name and
+link, and `DELETE /api/wishes/:id` removes a wish; both are open and rate
+limited per IP. The author never changes on edit. A health check reports
+whether the database is reachable.
 
-The first wish for a name creates a Better Auth user and a six-character
-secret. The secret uses 34 symbols: the capital letters A–Z and the digits
-2–9 (no 0 or 1, to avoid ambiguity). The browser keeps known secrets in local storage
-so the owner can manage wishes from the same device, show the secret again, and
-forget it. The same secret signs the user in on another browser, where it can add
-and edit wishes, react, rotate the secret, and remove only that user's wishes.
+The wishlist holds at most 100 wishes, enforced in one transaction so
+concurrent posts cannot exceed the cap.
 
-**Editing and reactions.** `PATCH /api/wishes/:id` edits the name and link, and
-only the owner's session is accepted. `PUT /api/wishes/:id/reaction` sets the
-caller's single reaction (`DELETE` clears it, and changing emoji replaces the
-old one). The palette is fixed in `shared/reactions.ts`, and reaction summaries
-include the user ids that chose each emoji, so the list stays anonymous and can
-be polled without a session.
+**Rate limits.** Adds and removes are limited per IP and by a global write
+budget; edits have their own per-IP limit. All windows are ten minutes by
+default and live in memory, so a restart clears them.
 
-Six characters from 34 symbols give about 30.5 bits of entropy, about 1.54
-billion possibilities. Sign-in attempts have strict per-IP and global rate limits and
-require Turnstile when it is configured. There is no self-service recovery
-endpoint: a lost secret is reset by an administrator on the API host, which
-prints a new code once.
+### Migration policy
 
-### Resetting a user code
-
-```sh
-just reset-code leonardo          # dry run: resolves the name, writes nothing
-just reset-code leonardo --yes    # installs a new code and prints it
-just reset-code leonardo --yes --secret ABC234
-```
-
-The script replaces the Better Auth password, revokes that user's sessions, and
-deletes any leftover `legacy_wishlist_secrets` row. It runs one transaction and
-never touches the schema, so it is safe while the API is running. The printed
-code is the only copy: hand it over privately. Use `--db <path>` to target
-another database.
-
-**Migration policy:** the Better Auth migration (`20261121102107_better_auth_username`) keeps every
-existing wish, every existing name, and every existing secret. It renames the
-old `wishlist_secrets` table to `legacy_wishlist_secrets` instead of dropping
-it; on the first sign-in after the upgrade the API verifies that scrypt hash and
-copies the same secret into the Better Auth password, so users keep the secret
-they already have and never see a reset. That path depends on
-`WISHLIST_SECRET_PEPPER`, which production already provides through sops. Once
-the table is drained it can be dropped in a later migration. The earlier
-migration `20261121033803` already reset wishes from before the user-secret
-model, so a database that has not run it yet loses those wishes when it does.
-Back up the database before deploying either migration.
+Back up the database before deploying a migration. The
+`20261128210655_remove_auth` migration drops the Better Auth user, session,
+account and verification tables, the legacy secret tables, and the reaction
+table. It keeps every wish and copies each owner's display name into the new
+wish `author` column. Reactions are intentionally discarded.
 
 ### Database migrations
 
@@ -180,11 +147,9 @@ frontend configuration.
   API address and the Turnstile site key (empty only when Turnstile is
   disabled).
 - **Backend** variables set the bind address and port, the database location,
-  the one browser origin allowed to call the API, the Turnstile secret, the
-  Better Auth secret (at least 32 characters), and whether client IPs are read
-  from proxy headers (enabled behind the Cloudflare Tunnel).
-  `WISHLIST_SECRET_PEPPER` is only needed to upgrade accounts created before the
-  Better Auth migration; it is already in the production sops environment.
+  the one browser origin allowed to call the API, the Turnstile secret, and
+  whether client IPs are read from proxy headers (enabled behind the Cloudflare
+  Tunnel).
 - **`NODE_ENV`** is `development` by default; set `production` for the deployed
   API. In production the API refuses to start without `TURNSTILE_SECRET`, and it
   allows only the configured origin for CORS (no localhost). Seed and clean
@@ -210,10 +175,10 @@ It stops on the first failure, and everything before the switch is read-only:
 5. `nixos-rebuild switch`, then health, row counts, and the backup timer
 6. `git push origin main` and the GitHub Pages workflow
 
-Anything that fails after the switch restores the snapshot and the previous
-system generation (`nixos-rebuild switch --rollback`). The wizard asks before
-the switch and again before the push, so the API can be verified while the
-old site is still live.
+The wizard checks that the wish count never drops. Anything that fails after
+the switch restores the snapshot and the previous system generation
+(`nixos-rebuild switch --rollback`). It asks before the switch and again before
+the push, so the API can be verified while the old site is still live.
 
 ## Deploying the API on NixOS
 
@@ -222,43 +187,22 @@ NixOS module. The module builds the API from a locked copy of the repository,
 so a checkout or a separate source option is not needed. Do not copy
 `nixos/wishlist` into `/etc/nixos`.
 
-In `configuration.nix`, keep both secrets out of the Nix store with sops-nix:
-store the Turnstile and Better Auth secrets in sops, render them into an
-environment file owned by the service user, and point the module's environment
-file option at it. Then set the Cloudflare Tunnel ID and credentials file. The
-module documents every option in `nixos/wishlist/default.nix`.
-
-Generate an independent Better Auth secret with `openssl rand -base64 48` and
-store it in sops.
+In `configuration.nix`, keep the Turnstile secret out of the Nix store with
+sops-nix: store it in sops, render it into an environment file owned by the
+service user, and point the module's environment file option at it. Then set
+the Cloudflare Tunnel ID and credentials file. The module documents every
+option in `nixos/wishlist/default.nix`.
 
 The module configures the Cloudflare Tunnel ingress for the API hostname
-automatically. Create the public DNS route once with `cloudflared tunnel route
-dns`, and do not open the API port in the firewall: the API is only reachable
-through the tunnel.
-
-Before the first restart after the Better Auth migration, stop the service and
-back up the database:
-
-```sh
-sudo systemctl stop wishlist
-sudo sqlite3 /var/lib/wishlist/wishes.db \
-  ".backup '/var/lib/wishlist/wishes-pre-user-secrets.db'"
-```
-
-Then rebuild and switch:
-
-```sh
-sudo nixos-rebuild switch --flake /etc/nixos#<hostname>
-```
-
-The module's package is built with `buildNpmPackage` from `package-lock.json`,
-which only the Nix build uses. Local development and CI use pnpm.
+automatically. Create the public DNS route once with
+`cloudflared tunnel route dns`, and do not open the API port in the firewall:
+the API is only reachable through the tunnel.
 
 ### Backups
 
-The database uses SQLite in WAL mode. Losing it loses every wish and every user
-secret. The NixOS module runs a daily `wishlist-backup` systemd timer that writes
-a consistent snapshot to `/var/lib/wishlist/backups` and keeps the newest 14.
+The database uses SQLite in WAL mode. Losing it loses every wish. The NixOS
+module runs a daily `wishlist-backup` systemd timer that writes a consistent
+snapshot to `/var/lib/wishlist/backups` and keeps the newest 14.
 
 For a manual snapshot, for example before a deploy:
 

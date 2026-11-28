@@ -1,13 +1,13 @@
 import { Gift } from "lucide-solid";
 import { Show } from "solid-js";
 import type { CreateWishInput } from "../../lib/wishlist-api";
+import type { Notice } from "./notice";
 import StatusAlert from "./StatusAlert";
-import UserSession from "./UserSession";
-import type { WishlistSession } from "./useSession";
 import WishlistForm from "./WishlistForm";
 
 export default function AddWishPanel(props: {
-  session: WishlistSession;
+  notice: Notice | null;
+  clearNotice: () => void;
   createWish: (input: CreateWishInput) => Promise<boolean>;
   turnstileSiteKey?: string | undefined;
   onCreated?: (() => void) | undefined;
@@ -36,30 +36,18 @@ export default function AddWishPanel(props: {
         </p>
       </div>
 
-      <UserSession
-        activeUser={props.session.activeUser()}
-        knownUsers={props.session.knownUsers()}
-        notice={props.session.notice()}
-        turnstileSiteKey={props.turnstileSiteKey}
-        onAssume={props.session.assume}
-        onSelect={props.session.selectUser}
-        onSwitch={props.session.switchUser}
-        onForget={props.session.forget}
-        onRotate={props.session.rotate}
-      />
       <WishlistForm
-        activeUser={props.session.activeUser()}
         turnstileSiteKey={props.turnstileSiteKey}
         onCreate={props.createWish}
-        onInput={props.session.clearNotice}
+        onInput={props.clearNotice}
         onCreated={props.onCreated}
       />
-      <Show when={props.session.notice()}>
+      <Show when={props.notice}>
         {(notice) => <StatusAlert notice={notice()} class="mt-4" />}
       </Show>
       <p class="mt-5 -mr-2 -mb-1 -ml-2 flex items-center justify-center gap-1.5 border-t border-[#eeecd5] pt-4 text-center text-[9px] text-[#a0a29b]">
-        Wishes are shared publicly. Your secret lets you manage them from any
-        browser.
+        Wishes are shared publicly. Anyone can edit or remove a wish, so be
+        kind.
       </p>
     </>
   );

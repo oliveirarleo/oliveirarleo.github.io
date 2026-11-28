@@ -61,13 +61,9 @@ migrations:
 seed:
     node --env-file-if-exists=.env --env-file-if-exists=.dev.env scripts/seed-dev.ts
 
-# Remove all wishes and authors from the local development database
+# Remove all wishes and reactions from the local development database
 clean:
     node --env-file-if-exists=.env --env-file-if-exists=.dev.env scripts/clean-dev.ts
-
-# Reset a user's code (dry run unless --yes); prints the new code once
-reset-code user *args:
-    node scripts/reset-code.ts {{user}} {{args}}
 
 # Build the static site
 build:

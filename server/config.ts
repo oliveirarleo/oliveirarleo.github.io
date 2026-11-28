@@ -20,7 +20,6 @@ export const envSchema = Schema.Struct({
     Schema.withDecodingDefaultTypeKey(Effect.succeed("./data/wishes.db")),
   ),
   ALLOWED_ORIGIN: Schema.NonEmptyString,
-  BETTER_AUTH_SECRET: Schema.String.check(Schema.isMinLength(32)),
   // Set only when the API sits behind the Cloudflare Tunnel so client IPs can be trusted.
   TRUST_PROXY: Schema.Literals(["true", "false"]).pipe(
     Schema.decodeTo(Schema.Boolean, {
@@ -30,8 +29,6 @@ export const envSchema = Schema.Struct({
     Schema.withDecodingDefaultTypeKey(Effect.succeed(false)),
   ),
   TURNSTILE_SECRET: Schema.optional(Schema.NonEmptyString),
-  // Only used to upgrade accounts created before the Better Auth migration.
-  WISHLIST_SECRET_PEPPER: Schema.optional(Schema.NonEmptyString),
 });
 
 type AppConfig = typeof envSchema.Type;

@@ -1,26 +1,22 @@
 import { createMemo, For } from "solid-js";
-import type { Reaction } from "../../../shared/reactions";
 import type { Wish } from "../../lib/wishlist-api";
 import WishItem from "./WishItem";
 
 export interface WishGroup {
   author: string;
-  userId: string;
   wishes: Wish[];
 }
 
 export default function AuthorCard(props: {
   group: WishGroup;
-  activeUserId: string | undefined;
   removingId: string | null;
   alternate?: boolean;
   onRemove: (wish: Wish) => void;
   onEdit: (wish: Wish) => void;
-  onReact: (wish: Wish, emoji: Reaction) => void;
 }) {
   const wishCount = () => props.group.wishes.length;
-  // Key rows by id so a new wish object from polling, editing, or reacting
-  // does not remount the row and collapse its options panel.
+  // Key rows by id so a new wish object from polling or editing does not
+  // remount the row and collapse its options panel.
   const wishIds = createMemo(() => props.group.wishes.map(({ id }) => id));
   const wishFor = (id: string) =>
     props.group.wishes.find((wish) => wish.id === id) as Wish;
@@ -56,12 +52,9 @@ export default function AuthorCard(props: {
             return (
               <WishItem
                 wish={wish()}
-                isOwner={props.activeUserId === wish().userId}
-                activeUserId={props.activeUserId}
                 removing={props.removingId === wish().id}
                 onEdit={() => props.onEdit(wish())}
                 onRemove={() => props.onRemove(wish())}
-                onReact={(emoji) => props.onReact(wish(), emoji)}
               />
             );
           }}

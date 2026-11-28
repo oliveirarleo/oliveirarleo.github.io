@@ -1,5 +1,4 @@
 import { createEffect, createMemo, createSignal, For } from "solid-js";
-import type { Reaction } from "../../../shared/reactions";
 import type { Wish, WishDraft } from "../../lib/wishlist-api";
 import type { WishGroup } from "./AuthorCard";
 import AuthorCard from "./AuthorCard";
@@ -8,37 +7,31 @@ import WishEditor from "./WishEditor";
 
 export default function WishlistList(props: {
   wishes: Wish[];
-  activeUserId: string | undefined;
   onRemove: (wish: Wish) => Promise<boolean>;
   onEdit: (wish: Wish, draft: WishDraft) => Promise<boolean>;
-  onReact: (wish: Wish, emoji: Reaction) => void;
 }) {
   const [pending, setPending] = createSignal<Wish | null>(null);
   const [editing, setEditing] = createSignal<Wish | null>(null);
   const [removingId, setRemovingId] = createSignal<string | null>(null);
   let dialog: HTMLDialogElement | undefined;
+
+  // Wishes are grouped by the display name typed on the form. Names are not
+  // accounts, so two people who use the same name share a card.
   const groups = createMemo<WishGroup[]>(() => {
     const grouped = new Map<string, WishGroup>();
     for (const wish of props.wishes) {
-      const key = wish.userId;
-      const group = grouped.get(key);
+      const group = grouped.get(wish.author);
       if (group) group.wishes.push(wish);
-      else
-        grouped.set(key, {
-          author: wish.author,
-          userId: wish.userId,
-          wishes: [wish],
-        });
+      else grouped.set(wish.author, { author: wish.author, wishes: [wish] });
     }
     return [...grouped.values()];
   });
 
-  // Key the cards by user id, not by group object: until the next refresh the
-  // group object is new, but the id keeps the same AuthorCard (and its open
-  // disclosure) mounted across polls, edits, and reactions.
-  const groupIds = createMemo(() => groups().map(({ userId }) => userId));
-  const groupFor = (userId: string) =>
-    groups().find((group) => group.userId === userId) as WishGroup;
+  // Key cards by author so the same card (and its open disclosure) stays
+  // mounted across polls and edits.
+  const groupAuthors = createMemo(() => groups().map(({ author }) => author));
+  const groupFor = (author: string) =>
+    groups().find((group) => group.author === author) as WishGroup;
 
   createEffect(() => {
     if (pending() && !dialog?.open) dialog?.showModal();
@@ -57,16 +50,14 @@ export default function WishlistList(props: {
   return (
     <>
       <div class="grid gap-[17px]">
-        <For each={groupIds()}>
-          {(userId, index) => (
+        <For each={groupAuthors()}>
+          {(author, index) => (
             <AuthorCard
-              group={groupFor(userId)}
-              activeUserId={props.activeUserId}
+              group={groupFor(author)}
               removingId={removingId()}
               alternate={index() % 2 === 1}
               onRemove={(wish) => setPending(wish)}
               onEdit={(wish) => setEditing(wish)}
-              onReact={props.onReact}
             />
           )}
         </For>

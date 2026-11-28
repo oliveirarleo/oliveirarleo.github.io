@@ -208,7 +208,6 @@ NIXOS_DIR=/etc/nixos
 FLAKE="$NIXOS_DIR#mainframe"
 PUBLIC_API=https://wishlist-api.oliveirarleo.com
 PUBLIC_SITE=https://oliveirarleo.com/wishlist/
-SERVICE_ENV=/run/secrets/rendered/wishlist.env
 
 TOTAL_STAGES=7
 
@@ -217,7 +216,6 @@ BACKUP_PATH=""
 PREV_GENERATION=""
 BEFORE_COUNTS=""
 BEFORE_WISHES=""
-BEFORE_USERS=""
 AHEAD=0
 PUSHED=0
 
@@ -233,9 +231,7 @@ db_counts_at() {
     const n = (sql) => { try { return db.prepare(sql).get().n; } catch { return "n/a"; } };
     console.log(
       `wishes=${n("select count(*) n from wishes")}` +
-      ` users=${n("select count(*) n from users")}` +
-      ` migrations=${n("select count(*) n from __drizzle_migrations")}` +
-      ` legacy=${n("select count(*) n from legacy_wishlist_secrets")}`,
+      ` migrations=${n("select count(*) n from __drizzle_migrations")}`,
     );
     db.close();
   ' "$1"
@@ -340,9 +336,8 @@ AHEAD=$(git rev-list --count origin/main..main)
 PREV_GENERATION=$(readlink -f /run/current-system)
 BEFORE_COUNTS=$(db_counts)
 BEFORE_WISHES=$(count_of wishes "$BEFORE_COUNTS")
-BEFORE_USERS=$(count_of users "$BEFORE_COUNTS")
-[[ "$BEFORE_WISHES" =~ ^[0-9]+$ && "$BEFORE_USERS" =~ ^[0-9]+$ ]] || \
-  die "Could not read wishes and users from $PROD_DB."
+[[ "$BEFORE_WISHES" =~ ^[0-9]+$ ]] || \
+  die "Could not read wishes from $PROD_DB."
 
 note "repo:            $REPO_ROOT"
 note "rollback point:  $(basename "$PREV_GENERATION")"
@@ -356,13 +351,6 @@ else
   note "No local commits ahead; the push stage will be a no-op."
 fi
 
-legacy=$(count_of legacy "$BEFORE_COUNTS")
-if [[ "$legacy" =~ ^[0-9]+$ ]] && (( legacy > 0 )); then
-  note "$legacy account(s) still upgrade their old secret on first sign-in."
-  if [[ -f "$SERVICE_ENV" ]] && ! grep -q '^WISHLIST_SECRET_PEPPER=' "$SERVICE_ENV"; then
-    warn "WISHLIST_SECRET_PEPPER is missing from $SERVICE_ENV; those accounts cannot sign in."
-  fi
-fi
 pause "Press Enter to run checks and tests"
 
 # ── 2 ─────────────────────────────────────────────────────────────────────
@@ -394,8 +382,7 @@ BACKUP_COUNTS=$(db_counts_at "$BACKUP_PATH")
 note "snapshot: $BACKUP_PATH"
 note "snapshot: $BACKUP_COUNTS"
 [[ "$(count_of wishes "$BACKUP_COUNTS")" == "$BEFORE_WISHES" ]] || die "Snapshot wishes do not match the live database."
-[[ "$(count_of users "$BACKUP_COUNTS")" == "$BEFORE_USERS" ]] || die "Snapshot users do not match the live database."
-note "snapshot verified: integrity ok, wishes and users match live"
+note "snapshot verified: integrity ok, wishes match live"
 pause "Press Enter to refresh the flake input and build"
 
 # ── 4 ─────────────────────────────────────────────────────────────────────
@@ -425,11 +412,9 @@ note "health: $(curl -fsS --max-time 5 "$PUBLIC_API/api/health")"
 
 AFTER_COUNTS=$(db_counts)
 AFTER_WISHES=$(count_of wishes "$AFTER_COUNTS")
-AFTER_USERS=$(count_of users "$AFTER_COUNTS")
 note "database: $AFTER_COUNTS"
 [[ "$AFTER_WISHES" =~ ^[0-9]+$ ]] || rollback "could not read wishes after the switch"
 (( AFTER_WISHES >= BEFORE_WISHES )) || rollback "wishes dropped from $BEFORE_WISHES to $AFTER_WISHES"
-(( AFTER_USERS >= BEFORE_USERS )) || rollback "users dropped from $BEFORE_USERS to $AFTER_USERS"
 
 systemctl is-active --quiet wishlist || rollback "wishlist.service is not active"
 systemctl list-timers wishlist-backup --all --no-pager | grep -q wishlist-backup || \

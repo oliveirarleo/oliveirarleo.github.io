@@ -1,28 +1,14 @@
 import type { ApiErrorCode } from "../../shared/api-errors.ts";
 import { isApiErrorCode } from "../../shared/api-errors.ts";
-import type { Reaction } from "../../shared/reactions.ts";
-
-export interface WishReaction {
-  emoji: Reaction;
-  userIds: string[];
-}
 
 export interface Wish {
   id: string;
-  userId: string;
   author: string;
   name: string;
   link: string;
   createdAt: string;
-  /** Null until the owner first edits the wish. */
+  /** Null until the wish is first edited. */
   updatedAt: string | null;
-  /** One summary per emoji currently in use. */
-  reactions: WishReaction[];
-}
-
-export interface WishlistUser {
-  id: string;
-  name: string;
 }
 
 export interface WishDraft {
@@ -33,25 +19,6 @@ export interface WishDraft {
 export interface CreateWishInput extends WishDraft {
   author: string;
   turnstileToken: string;
-}
-
-interface CreateWishResponse {
-  wish: Wish;
-  user: WishlistUser;
-  /** Returned once, when a new name is registered, with its session. */
-  secret?: string;
-  sessionToken?: string;
-}
-
-interface AssumeResponse {
-  user: WishlistUser;
-  sessionToken: string;
-}
-
-interface RotateResponse {
-  user: WishlistUser;
-  secret: string;
-  sessionToken: string;
 }
 
 interface WishResponse {
@@ -68,14 +35,6 @@ export class ApiError extends Error {
     this.status = status;
     this.code = code;
   }
-}
-
-/**
- * True only when the server rejected the bearer session. Using the error code
- * (not the status) leaves 401 free for a wrong secret during rotation.
- */
-export function isSessionRejection(error: unknown) {
-  return error instanceof ApiError && error.code === "session_expired";
 }
 
 export function createWishlistApi(baseUrl: string) {
@@ -118,17 +77,10 @@ export function createWishlistApi(baseUrl: string) {
     }
   }
 
-  const json = (
-    method: string,
-    body: unknown,
-    sessionToken?: string,
-  ): RequestInit => ({
+  const json = (method: string, body: unknown): RequestInit => ({
     method,
-    headers: {
-      "Content-Type": "application/json",
-      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
 
   return {
@@ -136,50 +88,17 @@ export function createWishlistApi(baseUrl: string) {
       request<{ wishes: Wish[] }>(
         `/api/wishes?limit=${encodeURIComponent(String(limit))}`,
       ),
-    create: (input: CreateWishInput & { sessionToken?: string }) => {
-      const { sessionToken, ...body } = input;
-      return request<CreateWishResponse>(
-        "/api/wishes",
-        json("POST", body, sessionToken),
-      );
-    },
-    update: (wishId: string, draft: WishDraft, sessionToken: string) =>
+    create: (input: CreateWishInput) =>
+      request<WishResponse>("/api/wishes", json("POST", input)),
+    update: (wishId: string, draft: WishDraft) =>
       request<WishResponse>(
         `/api/wishes/${encodeURIComponent(wishId)}`,
-        json("PATCH", draft, sessionToken),
+        json("PATCH", draft),
       ),
-    remove: (wishId: string, sessionToken: string) =>
+    remove: (wishId: string) =>
       request<{ ok: true }>(
         `/api/wishes/${encodeURIComponent(wishId)}`,
-        json("DELETE", undefined, sessionToken),
-      ),
-    setReaction: (wishId: string, emoji: Reaction, sessionToken: string) =>
-      request<WishResponse>(
-        `/api/wishes/${encodeURIComponent(wishId)}/reaction`,
-        json("PUT", { emoji }, sessionToken),
-      ),
-    clearReaction: (wishId: string, sessionToken: string) =>
-      request<WishResponse>(
-        `/api/wishes/${encodeURIComponent(wishId)}/reaction`,
-        json("DELETE", undefined, sessionToken),
-      ),
-    assume: (name: string, secret: string, turnstileToken: string) =>
-      request<AssumeResponse>(
-        "/api/session",
-        json("POST", { name, secret, turnstileToken }),
-      ),
-    rotate: ({
-      sessionToken,
-      currentSecret,
-      turnstileToken,
-    }: {
-      sessionToken: string;
-      currentSecret: string;
-      turnstileToken: string;
-    }) =>
-      request<RotateResponse>(
-        "/api/session/rotate",
-        json("POST", { currentSecret, turnstileToken }, sessionToken),
+        json("DELETE", {}),
       ),
   };
 }

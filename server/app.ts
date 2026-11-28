@@ -5,7 +5,6 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
-import { createAuth } from "./auth.ts";
 import type { WishlistDatabase } from "./database.ts";
 import { HttpError, jsonApiError, respond } from "./http.ts";
 import { logger } from "./logger.ts";
@@ -16,37 +15,28 @@ import { createWishlistService } from "./wishes/service.ts";
 
 export interface AppOptions {
   allowedOrigin: string;
-  authSecret: string;
-  /** Only needed to upgrade accounts created before ADR 0001. */
-  secretPepper?: string | undefined;
   nodeEnv?: "development" | "production" | "test";
   turnstileSecret?: string | undefined;
   turnstileHostname?: string;
   rateLimit?: number;
   editRateLimit?: number;
-  reactionRateLimit?: number;
-  assumeRateLimit?: number;
-  globalAssumeRateLimit?: number;
+  globalWriteRateLimit?: number;
   rateWindowMs?: number;
   trustProxy?: boolean;
 }
 
-const JSON_METHODS = new Set(["POST", "PATCH", "PUT"]);
+const JSON_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 
 export function createApp(
   db: WishlistDatabase,
   {
     allowedOrigin,
-    authSecret,
-    secretPepper,
     nodeEnv = "development",
     turnstileSecret,
     turnstileHostname = new URL(allowedOrigin).hostname,
     rateLimit = 5,
     editRateLimit = 30,
-    reactionRateLimit = 120,
-    assumeRateLimit = 10,
-    globalAssumeRateLimit = 30,
+    globalWriteRateLimit = 30,
     rateWindowMs = 10 * 60 * 1000,
     trustProxy = false,
   }: AppOptions,
@@ -56,17 +46,10 @@ export function createApp(
   const limiters = {
     add: limiter(rateLimit),
     edit: limiter(editRateLimit),
-    react: limiter(reactionRateLimit),
     remove: limiter(rateLimit),
-    assume: limiter(assumeRateLimit),
-    globalAssume: limiter(globalAssumeRateLimit),
+    globalWrite: limiter(globalWriteRateLimit),
   };
-  const auth = createAuth(db, authSecret, allowedOrigin);
-  const service = createWishlistService(
-    createWishlistRepository(db),
-    auth,
-    secretPepper,
-  );
+  const service = createWishlistService(createWishlistRepository(db));
   const localOrigins = new Set([
     "http://localhost:4321",
     "http://127.0.0.1:4321",
@@ -119,7 +102,7 @@ export function createApp(
           ? origin
           : "",
       allowMethods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-      allowHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
+      allowHeaders: ["Content-Type", "X-Request-Id"],
       maxAge: 86400,
     }),
   );
