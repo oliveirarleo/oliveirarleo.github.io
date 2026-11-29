@@ -1,9 +1,8 @@
 import { createEffect, createSignal, Show } from "solid-js";
-import type { Wish, WishDraft } from "../../lib/wishlist-api";
+import type { Wish, WishDraft } from "../../../shared/wish.ts";
 import DialogClose from "./DialogClose";
 import WishFields from "./WishFields";
-import { field } from "./form-data";
-import { INVALID_LINK_MESSAGE, validWishLink } from "./wish-link";
+import { readWishDraft } from "./submission";
 
 export default function WishEditor(props: {
   wish: Wish | null;
@@ -26,22 +25,12 @@ export default function WishEditor(props: {
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     const wish = props.wish;
-    if (!wish || !form?.reportValidity()) return;
-    const data = new FormData(form);
-    const linkInput = form.querySelector<HTMLInputElement>('[name="link"]');
-    const link = field(data, "link").trim();
-    if (!validWishLink(link)) {
-      linkInput?.setCustomValidity(INVALID_LINK_MESSAGE);
-      form.reportValidity();
-      return;
-    }
-    linkInput?.setCustomValidity("");
+    if (!wish || !form) return;
+    const result = readWishDraft(form);
+    if (!result.ok) return;
     setMessage("");
     setSaving(true);
-    const saved = await props.onSave(wish, {
-      name: field(data, "name").trim(),
-      link,
-    });
+    const saved = await props.onSave(wish, result.input);
     setSaving(false);
     if (saved) dialog?.close();
     else setMessage("Could not update this wish. Please try again.");

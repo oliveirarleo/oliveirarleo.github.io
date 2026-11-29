@@ -1,16 +1,10 @@
 import { ArrowRight } from "lucide-solid";
 import { createSignal, Show } from "solid-js";
 import type { CreateWishInput } from "../../../shared/wish.ts";
-import {
-  INVALID_LINK_MESSAGE,
-  WISH_LIMITS,
-  isValidWishLink,
-} from "../../../shared/wish.ts";
-import type { TurnstileFieldHandle } from "./TurnstileField";
-import TurnstileField from "./TurnstileField";
-import { readTurnstileToken, turnstileTokenMissing } from "./turnstile-token";
+import { WISH_LIMITS } from "../../../shared/wish.ts";
+import TurnstileField, { type TurnstileFieldHandle } from "./TurnstileField";
 import WishFields, { wishLabelClass } from "./WishFields";
-import { field } from "./form-data";
+import { readWishSubmission } from "./submission";
 
 export default function WishlistForm(props: {
   turnstileSiteKey?: string | undefined;
@@ -25,33 +19,21 @@ export default function WishlistForm(props: {
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (!form?.reportValidity()) return;
-    const data = new FormData(form);
-    const linkInput = form.querySelector<HTMLInputElement>('[name="link"]');
-    const link = field(data, "link").trim();
-    if (!isValidWishLink(link)) {
-      linkInput?.setCustomValidity(INVALID_LINK_MESSAGE);
-      form.reportValidity();
-      return;
-    }
-    linkInput?.setCustomValidity("");
-    const turnstileToken = readTurnstileToken(
-      props.turnstileSiteKey,
-      turnstile,
-    );
-    if (turnstileTokenMissing(props.turnstileSiteKey, turnstileToken)) {
-      setValidationMessage("Please complete the verification first.");
+    if (!form) return;
+    const result = readWishSubmission(form, {
+      siteKey: props.turnstileSiteKey,
+      turnstileToken: () => turnstile?.token() ?? "",
+    });
+    if (!result.ok) {
+      if (result.reason === "turnstile_missing") {
+        setValidationMessage("Please complete the verification first.");
+      }
       return;
     }
     setValidationMessage("");
 
     setSubmitting(true);
-    const created = await props.onCreate({
-      author: field(data, "author").trim(),
-      name: field(data, "name").trim(),
-      link,
-      turnstileToken,
-    });
+    const created = await props.onCreate(result.input);
     setSubmitting(false);
     turnstile?.reset();
     if (created) {
