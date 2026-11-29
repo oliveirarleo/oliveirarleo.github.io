@@ -1,16 +1,6 @@
-export const INVALID_LINK_MESSAGE =
-  "Enter a valid http or https link without credentials.";
+import { isValidWishLink } from "../../../shared/wish.ts";
 
-/** The browser-side mirror of the server's link rule. */
-export function validWishLink(value: string) {
-  try {
-    const url = new URL(value.trim());
-    return (
-      (url.protocol === "https:" || url.protocol === "http:") &&
-      url.username === "" &&
-      url.password === ""
-    );
-  } catch {
-    return false;
-  }
-}
+export { INVALID_LINK_MESSAGE } from "../../../shared/wish.ts";
+
+/** The browser's view of the shared wish link rule. */
+export const validWishLink = isValidWishLink;

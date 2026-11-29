@@ -1,12 +1,16 @@
 import { ArrowRight } from "lucide-solid";
 import { createSignal, Show } from "solid-js";
-import type { CreateWishInput } from "../../lib/wishlist-api";
+import type { CreateWishInput } from "../../../shared/wish.ts";
+import {
+  INVALID_LINK_MESSAGE,
+  WISH_LIMITS,
+  isValidWishLink,
+} from "../../../shared/wish.ts";
 import type { TurnstileFieldHandle } from "./TurnstileField";
 import TurnstileField from "./TurnstileField";
 import { readTurnstileToken, turnstileTokenMissing } from "./turnstile-token";
 import WishFields, { wishLabelClass } from "./WishFields";
 import { field } from "./form-data";
-import { INVALID_LINK_MESSAGE, validWishLink } from "./wish-link";
 
 export default function WishlistForm(props: {
   turnstileSiteKey?: string | undefined;
@@ -25,7 +29,7 @@ export default function WishlistForm(props: {
     const data = new FormData(form);
     const linkInput = form.querySelector<HTMLInputElement>('[name="link"]');
     const link = field(data, "link").trim();
-    if (!validWishLink(link)) {
+    if (!isValidWishLink(link)) {
       linkInput?.setCustomValidity(INVALID_LINK_MESSAGE);
       form.reportValidity();
       return;
@@ -80,7 +84,7 @@ export default function WishlistForm(props: {
         class="input h-[43px] w-full bg-white text-[13px] text-[#35483e] placeholder:text-[#9aa39b] focus:outline-none focus:border-[#779083] focus:shadow-[0_0_0_3px_#355a4a17]"
         placeholder="e.g. Charlie"
         autocomplete="name"
-        maxlength="60"
+        maxlength={WISH_LIMITS.author}
         required
       />
 

@@ -36,7 +36,11 @@ export default defineConfig({
         test: {
           name: "server",
           environment: "node",
-          include: ["server/**/*.test.ts", "src/lib/**/*.test.ts"],
+          include: [
+            "server/**/*.test.ts",
+            "shared/**/*.test.ts",
+            "src/lib/**/*.test.ts",
+          ],
           testTimeout: 30_000,
         },
       },

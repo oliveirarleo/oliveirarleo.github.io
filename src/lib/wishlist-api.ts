@@ -1,25 +1,8 @@
 import type { ApiErrorCode } from "../../shared/api-errors.ts";
 import { isApiErrorCode } from "../../shared/api-errors.ts";
+import type { CreateWishInput, Wish, WishDraft } from "../../shared/wish.ts";
 
-export interface Wish {
-  id: string;
-  author: string;
-  name: string;
-  link: string;
-  createdAt: string;
-  /** Null until the wish is first edited. */
-  updatedAt: string | null;
-}
-
-export interface WishDraft {
-  name: string;
-  link: string;
-}
-
-export interface CreateWishInput extends WishDraft {
-  author: string;
-  turnstileToken: string;
-}
+export type { CreateWishInput, Wish, WishDraft };
 
 interface WishResponse {
   wish: Wish;

@@ -1,4 +1,5 @@
 import { Link2 } from "lucide-solid";
+import { WISH_LIMITS } from "../../../shared/wish.ts";
 
 export const wishLabelClass =
   "mt-[17px] mb-1.5 block text-[12px] font-semibold text-[#43564c]";
@@ -27,7 +28,7 @@ export default function WishFields(props: {
         class={inputClass}
         placeholder="e.g. A really good book"
         value={props.name ?? ""}
-        maxlength="120"
+        maxlength={WISH_LIMITS.name}
         required
       />
 
@@ -44,7 +45,7 @@ export default function WishFields(props: {
           placeholder="https://..."
           inputmode="url"
           value={props.link ?? ""}
-          maxlength="2000"
+          maxlength={WISH_LIMITS.link}
           required
         />
       </label>
