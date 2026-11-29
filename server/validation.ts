@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+
 import { WISH_LIMITS } from "../shared/wish.ts";
 
 const trimmedString = (maximum: number) =>
@@ -16,19 +17,3 @@ export const wishUpdateSchema = Schema.Struct({
   name: trimmedString(WISH_LIMITS.name),
   link: trimmedString(WISH_LIMITS.link),
 });
-
-export function normalizeWebUrl(value: string) {
-  try {
-    const url = new URL(value.trim());
-    if (
-      (url.protocol !== "https:" && url.protocol !== "http:") ||
-      url.username !== "" ||
-      url.password !== ""
-    ) {
-      return null;
-    }
-    return url.href;
-  } catch {
-    return null;
-  }
-}

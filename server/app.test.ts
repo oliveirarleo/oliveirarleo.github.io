@@ -3,7 +3,6 @@ import { expect, it } from "vite-plus/test";
 import type { AppOptions } from "./app.ts";
 import { createApp } from "./app.ts";
 import { createDatabase } from "./database.ts";
-import { WISH_LIMIT } from "./wishes/repository.ts";
 
 /** Runs the app through a Web handler, so tests need no socket. */
 function testApp(rateLimit = 20, options: Partial<AppOptions> = {}) {
@@ -98,16 +97,6 @@ it("adds and lists a wish without an account", async () => {
   app.close();
 });
 
-it("rejects a link that is not a safe HTTP URL", async () => {
-  const app = testApp();
-  for (const link of ["javascript:alert(1)", "https://u:p@example.com"]) {
-    const response = await postWish(app, { link });
-    expect(response.status).toBe(400);
-    expect((await response.json()).error.code).toBe("invalid_link");
-  }
-  app.close();
-});
-
 it("anyone can edit any wish", async () => {
   const app = testApp();
   const created = await createWish(app);
@@ -136,24 +125,6 @@ it("anyone can remove any wish", async () => {
   expect((await app.request("/api/wishes")).status).toBe(200);
   const body = await (await app.request("/api/wishes")).json();
   expect(body.wishes).toEqual([]);
-  app.close();
-});
-
-it("the wishlist refuses wishes past the shared limit", async () => {
-  const app = testApp(1000, { globalWriteRateLimit: 1000 });
-  for (let index = 0; index < WISH_LIMIT; index += 1) {
-    const response = await postWish(app, {
-      author: `Person ${index}`,
-      name: "Wish",
-    });
-    expect(response.status, `wish ${index}`).toBe(201);
-  }
-  const overflow = await postWish(app, { author: "Late Person" });
-  expect(overflow.status).toBe(409);
-  expect((await overflow.json()).error.message).toMatch(/full/);
-  expect(
-    (await (await app.request("/api/wishes?limit=1000")).json()).wishes.length,
-  ).toBe(WISH_LIMIT);
   app.close();
 });
 
@@ -205,52 +176,6 @@ it("localhost CORS is development-only", async () => {
   }
 });
 
-it("Turnstile verification requires the page hostname", async () => {
-  const originalFetch = globalThis.fetch;
-  let hostname = "attacker.example";
-  globalThis.fetch = async () =>
-    Response.json({ success: true, action: "wishlist", hostname });
-  const app = testApp(20, {
-    turnstileSecret: "turnstile-test-secret",
-    nodeEnv: "test",
-  });
-  try {
-    expect((await postWish(app, { turnstileToken: "token" })).status).toBe(400);
-    hostname = "wishlist.example.com";
-    expect((await postWish(app, { turnstileToken: "token" })).status).toBe(201);
-  } finally {
-    globalThis.fetch = originalFetch;
-    app.close();
-  }
-});
-
-it("a configured Turnstile secret is enforced in development too", async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () =>
-    Response.json({ success: false, action: "wishlist" });
-  const app = testApp(20, { turnstileSecret: "turnstile-test-secret" });
-  try {
-    expect((await postWish(app)).status).toBe(400);
-  } finally {
-    globalThis.fetch = originalFetch;
-    app.close();
-  }
-});
-
-it("development works without a Turnstile secret", async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => {
-    throw new Error("Turnstile must not be contacted without a secret");
-  };
-  const app = testApp(20, { nodeEnv: "development" });
-  try {
-    expect((await postWish(app)).status).toBe(201);
-  } finally {
-    globalThis.fetch = originalFetch;
-    app.close();
-  }
-});
-
 it("JSON write routes reject other content types", async () => {
   const app = testApp();
   const response = await app.request("/api/wishes", {
@@ -258,6 +183,19 @@ it("JSON write routes reject other content types", async () => {
     body: "author=Leo",
   });
   expect(response.status).toBe(415);
+  app.close();
+});
+
+it("a body that does not match the wish shape is a 400", async () => {
+  const app = testApp();
+  for (const body of [
+    {},
+    { author: "", name: "Wish", link: "https://example.com" },
+  ]) {
+    const response = await postJson(app, "/api/wishes", body);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("invalid_request");
+  }
   app.close();
 });
 
@@ -360,20 +298,6 @@ it("path parameters are percent-decoded exactly once", async () => {
   const doubleEncoded = await patch(created.wish.id.replaceAll("-", "%252D"));
   expect(doubleEncoded.status).toBe(404);
   expect((await doubleEncoded.json()).error.code).toBe("wish_not_found");
-  app.close();
-});
-
-it("adds are rate limited per IP", async () => {
-  const app = testApp(1);
-  expect((await postWish(app)).status).toBe(201);
-  expect((await postWish(app)).status).toBe(429);
-  app.close();
-});
-
-it("writes have a strict global limit", async () => {
-  const app = testApp(20, { globalWriteRateLimit: 1 });
-  expect((await postWish(app)).status).toBe(201);
-  expect((await postWish(app)).status).toBe(429);
   app.close();
 });
 

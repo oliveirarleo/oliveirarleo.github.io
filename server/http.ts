@@ -40,6 +40,25 @@ export const asHttpError = (error: unknown) =>
         message: "The request could not be completed.",
       });
 
+/** The HTTP status each stable code travels with. */
+const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
+  internal: 500,
+  not_found: 404,
+  invalid_json: 400,
+  invalid_request: 400,
+  invalid_link: 400,
+  wishlist_full: 409,
+  wish_not_found: 404,
+  rate_limited: 429,
+  turnstile_failed: 400,
+  turnstile_unavailable: 502,
+  payload_too_large: 413,
+  unsupported_media_type: 415,
+  database_unavailable: 503,
+};
+
+export const statusFor = (code: ApiErrorCode) => STATUS_BY_CODE[code];
+
 /** Reads a request header by name, case-insensitively. */
 export const header = (
   request: HttpServerRequest.HttpServerRequest,

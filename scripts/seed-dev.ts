@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 import { loadConfig } from "../server/config.ts";
 import { createDatabase } from "../server/database.ts";
 import { wishes } from "../server/schema.ts";
-import { createWishlistRepository } from "../server/wishes/repository.ts";
+import { createWishlist } from "../server/wishes/wishlist.ts";
 
 interface Seed {
   author: string;
@@ -47,7 +47,11 @@ if (config.NODE_ENV === "production") {
 }
 
 const { db, client } = createDatabase(config.DATABASE_PATH);
-const repository = createWishlistRepository(db);
+// Seeding is trusted bulk data, so it gets generous limits and no Turnstile.
+const wishlist = createWishlist({
+  db,
+  limits: { add: 1000, globalWrite: 1000 },
+});
 
 const created: Seed[] = [];
 const skipped: Seed[] = [];
@@ -65,7 +69,13 @@ try {
     }
 
     for (const wish of seed.wishes) {
-      await repository.addWishWithinLimit({ author: seed.author, ...wish });
+      const result = await wishlist.add(
+        { author: seed.author, ...wish, turnstileToken: "" },
+        { clientKey: "seed" },
+      );
+      if (!result.ok) {
+        throw new Error(`Could not seed ${seed.author}: ${result.message}`);
+      }
     }
     created.push(seed);
   }

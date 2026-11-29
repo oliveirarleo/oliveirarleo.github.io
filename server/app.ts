@@ -10,14 +10,16 @@ import {
   header,
   HttpError,
   jsonApiError,
-  jsonError,
+  statusFor,
 } from "./http.ts";
 import { logger } from "./logger.ts";
-import { createRateLimiter } from "./rate-limit.ts";
 import { verifyTurnstile } from "./turnstile.ts";
 import { wishInputSchema, wishUpdateSchema } from "./validation.ts";
-import { createWishlistRepository } from "./wishes/repository.ts";
-import { createWishlistService } from "./wishes/service.ts";
+import {
+  createWishlist,
+  type VerifyToken,
+  type WishResult,
+} from "./wishes/wishlist.ts";
 
 export interface AppOptions {
   allowedOrigin: string;
@@ -69,15 +71,24 @@ export function createApp(
     trustProxy = false,
   }: AppOptions,
 ): AppLayer {
-  const limiter = (limit: number) =>
-    createRateLimiter({ limit, windowMs: rateWindowMs });
-  const limiters = {
-    add: limiter(rateLimit),
-    edit: limiter(editRateLimit),
-    remove: limiter(rateLimit),
-    globalWrite: limiter(globalWriteRateLimit),
-  };
-  const service = createWishlistService(createWishlistRepository(db));
+  const verifyToken: VerifyToken | undefined =
+    turnstileSecret === undefined
+      ? undefined
+      : (token, clientKey) =>
+          verifyTurnstile(token, clientKey, turnstileSecret, turnstileHostname);
+
+  const wishlist = createWishlist({
+    db,
+    verifyToken,
+    limits: {
+      add: rateLimit,
+      edit: editRateLimit,
+      remove: rateLimit,
+      globalWrite: globalWriteRateLimit,
+      windowMs: rateWindowMs,
+    },
+  });
+
   const localOrigins = new Set([
     "http://localhost:4321",
     "http://127.0.0.1:4321",
@@ -94,21 +105,20 @@ export function createApp(
     );
   };
 
-  const take = (
-    limiter: { take: (key: string) => boolean },
-    key: string,
-    message: string,
-  ) =>
-    limiter.take(key) ? Effect.void : jsonError(429, "rate_limited", message);
-
-  /** Runs an async service call and keeps its `HttpError` on the typed channel. */
+  /** Runs a promise and keeps its `HttpError` on the typed channel. */
   const runService = <A>(call: () => Promise<A>): Effect.Effect<A, HttpError> =>
     Effect.tryPromise({ try: call, catch: (error) => asHttpError(error) });
 
-  const requireTurnstile = (token: string, ip: string) =>
-    turnstileSecret === undefined
-      ? Effect.void
-      : verifyTurnstile(token, ip, turnstileSecret, turnstileHostname);
+  /** Decodes a JSON body on the typed channel, so a bad shape is a 400. */
+  const decodeBody = <S extends Schema.ConstraintDecoder<unknown>>(
+    schema: S,
+    value: unknown,
+    message: string,
+  ): Effect.Effect<S["Type"], HttpError> =>
+    Effect.try({
+      try: () => decode(schema, value, message),
+      catch: (error) => asHttpError(error),
+    });
 
   /** Reads and decodes the JSON body, enforcing the shared 8 KiB limit. */
   const readJson = (
@@ -130,6 +140,16 @@ export function createApp(
             }),
       ),
     );
+
+  /** Turns a wishlist result into its wire reply: body or error envelope. */
+  const reply = <A>(
+    result: WishResult<A>,
+    body: (value: A) => unknown,
+    status = 200,
+  ) =>
+    result.ok
+      ? HttpServerResponse.jsonUnsafe(body(result.value), { status })
+      : jsonApiError(statusFor(result.code), result.code, result.message);
 
   const requestIdOf = (request: HttpServerRequest.HttpServerRequest) => {
     const supplied = header(request, "x-request-id");
@@ -204,110 +224,58 @@ export function createApp(
 
   const listWishes = (request: HttpServerRequest.HttpServerRequest) => {
     const url = new URL(request.url, "http://internal");
-    const requestedLimit = Number(url.searchParams.get("limit") ?? "500");
-    const requestedOffset = Number(url.searchParams.get("offset") ?? "0");
-    if (
-      !Number.isInteger(requestedLimit) ||
-      requestedLimit < 1 ||
-      requestedLimit > 1000 ||
-      !Number.isInteger(requestedOffset) ||
-      requestedOffset < 0
-    ) {
-      return Effect.succeed(
-        jsonApiError(
-          400,
-          "invalid_request",
-          "Limit must be 1–1000 and offset must be a non-negative integer.",
-        ),
-      );
-    }
-    return runService(() => service.list(requestedLimit, requestedOffset)).pipe(
-      Effect.map((wishes) =>
-        HttpServerResponse.jsonUnsafe({
-          wishes,
-          limit: requestedLimit,
-          offset: requestedOffset,
-        }),
+    const limit = Number(url.searchParams.get("limit") ?? "500");
+    const offset = Number(url.searchParams.get("offset") ?? "0");
+    return runService(() => wishlist.list({ limit, offset })).pipe(
+      Effect.map((result) =>
+        reply(result, (wishes) => ({ wishes, limit, offset })),
       ),
     );
   };
 
   const createWish = (request: HttpServerRequest.HttpServerRequest) => {
-    const ip = clientIp(request);
-    return take(
-      limiters.add,
-      `add:${ip}`,
-      "Too many wishes. Please try again later.",
-    ).pipe(
-      Effect.andThen(
-        take(
-          limiters.globalWrite,
-          "write:global",
-          "Too many wishes. Please try again later.",
-        ),
-      ),
-      Effect.andThen(readJson(request)),
-      Effect.map((raw) =>
-        decode(
+    const clientKey = clientIp(request);
+    return readJson(request).pipe(
+      Effect.flatMap((raw) =>
+        decodeBody(
           wishInputSchema,
           raw,
           "Check the author, wish, link, and verification fields.",
         ),
       ),
       // Turnstile guards wish creation, the only public form.
-      Effect.flatMap((body) =>
-        requireTurnstile(body.turnstileToken, ip).pipe(
-          Effect.andThen(runService(() => service.createWish(body))),
-        ),
+      Effect.flatMap((input) =>
+        runService(() => wishlist.add(input, { clientKey })),
       ),
-      Effect.map((wish) =>
-        HttpServerResponse.jsonUnsafe(wish, { status: 201 }),
-      ),
+      Effect.map((result) => reply(result, (wish) => ({ wish }), 201)),
     );
   };
 
   const updateWish = (request: HttpServerRequest.HttpServerRequest) => {
-    const ip = clientIp(request);
+    const clientKey = clientIp(request);
     return HttpRouter.params.pipe(
       Effect.map((params) => params.id ?? ""),
       Effect.flatMap((id) =>
-        take(
-          limiters.edit,
-          `edit:${ip}`,
-          "Too many changes. Please try again later.",
-        ).pipe(
-          Effect.andThen(readJson(request)),
-          Effect.map((raw) =>
-            decode(wishUpdateSchema, raw, "Check the wish name and link."),
+        readJson(request).pipe(
+          Effect.flatMap((raw) =>
+            decodeBody(wishUpdateSchema, raw, "Check the wish name and link."),
           ),
-          Effect.flatMap((body) =>
-            runService(() => service.updateWish(id, body)),
+          Effect.flatMap((draft) =>
+            runService(() => wishlist.change(id, draft, { clientKey })),
           ),
-          Effect.map((wish) => HttpServerResponse.jsonUnsafe({ wish })),
+          Effect.map((result) => reply(result, (wish) => ({ wish }))),
         ),
       ),
     );
   };
 
   const removeWish = (request: HttpServerRequest.HttpServerRequest) => {
-    const ip = clientIp(request);
+    const clientKey = clientIp(request);
     return HttpRouter.params.pipe(
       Effect.map((params) => params.id ?? ""),
       Effect.flatMap((id) =>
-        take(
-          limiters.remove,
-          `delete:${ip}`,
-          "Too many changes. Please try again later.",
-        ).pipe(
-          Effect.andThen(
-            take(
-              limiters.globalWrite,
-              "write:global",
-              "Too many changes. Please try again later.",
-            ),
-          ),
-          Effect.andThen(runService(() => service.remove(id))),
-          Effect.map((result) => HttpServerResponse.jsonUnsafe(result)),
+        runService(() => wishlist.remove(id, { clientKey })).pipe(
+          Effect.map((result) => reply(result, (value) => value)),
         ),
       ),
     );
