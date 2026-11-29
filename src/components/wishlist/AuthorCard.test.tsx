@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vite-plus/test";
 import type { Wish } from "../../lib/wishlist-api";
 import AuthorCard from "./AuthorCard";
+import { groupByAuthor } from "./author-groups";
 
 function wish(overrides: Partial<Wish> = {}): Wish {
   return {
@@ -16,9 +17,11 @@ function wish(overrides: Partial<Wish> = {}): Wish {
 }
 
 function renderCard(wishes: Wish[]) {
+  const index = groupByAuthor(wishes);
   return render(() => (
     <AuthorCard
-      group={{ author: "Alice", wishes }}
+      group={index.groupFor("Alice")}
+      wishFor={index.wishFor}
       removingId={null}
       onRemove={() => {}}
       onEdit={() => {}}

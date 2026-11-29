@@ -1,9 +1,9 @@
 import { createEffect, createMemo, createSignal, For } from "solid-js";
 import type { Wish, WishDraft } from "../../lib/wishlist-api";
-import type { WishGroup } from "./AuthorCard";
 import AuthorCard from "./AuthorCard";
 import DialogClose from "./DialogClose";
 import WishEditor from "./WishEditor";
+import { groupByAuthor } from "./author-groups";
 
 export default function WishlistList(props: {
   wishes: Wish[];
@@ -17,21 +17,7 @@ export default function WishlistList(props: {
 
   // Wishes are grouped by the display name typed on the form. Names are not
   // accounts, so two people who use the same name share a card.
-  const groups = createMemo<WishGroup[]>(() => {
-    const grouped = new Map<string, WishGroup>();
-    for (const wish of props.wishes) {
-      const group = grouped.get(wish.author);
-      if (group) group.wishes.push(wish);
-      else grouped.set(wish.author, { author: wish.author, wishes: [wish] });
-    }
-    return [...grouped.values()];
-  });
-
-  // Key cards by author so the same card (and its open disclosure) stays
-  // mounted across polls and edits.
-  const groupAuthors = createMemo(() => groups().map(({ author }) => author));
-  const groupFor = (author: string) =>
-    groups().find((group) => group.author === author) as WishGroup;
+  const groups = createMemo(() => groupByAuthor(props.wishes));
 
   createEffect(() => {
     if (pending() && !dialog?.open) dialog?.showModal();
@@ -50,12 +36,13 @@ export default function WishlistList(props: {
   return (
     <>
       <div class="grid gap-[17px]">
-        <For each={groupAuthors()}>
-          {(author, index) => (
+        <For each={groups().authors}>
+          {(author, position) => (
             <AuthorCard
-              group={groupFor(author)}
+              group={groups().groupFor(author)}
+              wishFor={groups().wishFor}
               removingId={removingId()}
-              alternate={index() % 2 === 1}
+              alternate={position() % 2 === 1}
               onRemove={(wish) => setPending(wish)}
               onEdit={(wish) => setEditing(wish)}
             />

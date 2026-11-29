@@ -1,25 +1,17 @@
-import { createMemo, For } from "solid-js";
-import type { Wish } from "../../lib/wishlist-api";
+import { For } from "solid-js";
+import type { Wish } from "../../../shared/wish.ts";
+import type { AuthorGroup } from "./author-groups";
 import WishItem from "./WishItem";
 
-export interface WishGroup {
-  author: string;
-  wishes: Wish[];
-}
-
 export default function AuthorCard(props: {
-  group: WishGroup;
+  group: AuthorGroup;
+  wishFor: (id: string) => Wish;
   removingId: string | null;
   alternate?: boolean;
   onRemove: (wish: Wish) => void;
   onEdit: (wish: Wish) => void;
 }) {
-  const wishCount = () => props.group.wishes.length;
-  // Key rows by id so a new wish object from polling or editing does not
-  // remount the row and collapse its options panel.
-  const wishIds = createMemo(() => props.group.wishes.map(({ id }) => id));
-  const wishFor = (id: string) =>
-    props.group.wishes.find((wish) => wish.id === id) as Wish;
+  const wishCount = () => props.group.wishIds.length;
 
   return (
     <article class="overflow-hidden rounded-xl border border-[#e3e1d8] bg-white/60 shadow-[0_3px_12px_rgba(34,52,43,0.024)]">
@@ -46,9 +38,9 @@ export default function AuthorCard(props: {
         </div>
       </header>
       <ul class="m-0 px-[23px] pb-2">
-        <For each={wishIds()}>
+        <For each={props.group.wishIds}>
           {(wishId) => {
-            const wish = () => wishFor(wishId);
+            const wish = () => props.wishFor(wishId);
             return (
               <WishItem
                 wish={wish()}
